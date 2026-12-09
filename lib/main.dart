@@ -119,7 +119,7 @@ class _WorkoutState extends State<Workout>{
   @override Widget build(BuildContext context){final p=plans[day];final tasks=p[1] as List<String>;return ListView(padding:const EdgeInsets.all(20),children:[
     Text('Workout mission',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const Text('Beginner • Home-based • 30-day foundation'),const SizedBox(height:14),
     SizedBox(height:44,child:ListView(scrollDirection:Axis.horizontal,children:List.generate(7,(i)=>Padding(padding:const EdgeInsets.only(right:7),child:ChoiceChip(label:Text(['MON','TUE','WED','THU','FRI','SAT','SUN'][i]),selected:day==i,onSelected:(_)=>setState(()=>day=i)))))),
-    Card(child:Padding(padding:const EdgeInsets.all(16),child:Text(p[0],style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)))),
+    Card(child:Padding(padding:const EdgeInsets.all(16),child:Text(p[0] as String,style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)))),
     ...tasks.map((t)=>Card(child:CheckboxListTile(value:checked.contains(t),onChanged:(v)=>setState(()=>v==true?checked.add(t):checked.remove(t)),activeColor:accent,title:Text(t),subtitle:const Text('Controlled movement • breathe normally')))),
     Text('${checked.length} / ${tasks.length} completed'),LinearProgressIndicator(value:checked.length/tasks.length,color:accent),
     const SizedBox(height:14),FilledButton.icon(onPressed:checked.isEmpty?null:(){widget.onDone();ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Session saved on this device.')));},icon:const Icon(Icons.check),label:const Text('Save session')),
