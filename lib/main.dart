@@ -92,39 +92,83 @@ class Home extends StatelessWidget {
 class Stat extends StatelessWidget { final IconData icon;final Color color;final String value,label;const Stat({super.key,required this.icon,required this.color,required this.value,required this.label});@override Widget build(BuildContext context)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(children:[Icon(icon,color:color),const SizedBox(height:7),Text(value,style:const TextStyle(fontWeight:FontWeight.bold)),Text(label,style:Theme.of(context).textTheme.bodySmall)])));}
 class Heading extends StatelessWidget {final String text;const Heading(this.text,{super.key});@override Widget build(BuildContext context)=>Padding(padding:const EdgeInsets.only(bottom:10),child:Text(text,style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)));}
 
-class Diet extends StatelessWidget {
+class Diet extends StatefulWidget {
   const Diet({super.key});
-  static const meals=[['3:45 PM','Yogurt + banana','1 bowl yogurt and 1 banana'],['6:30 PM','Post-workout','Rice + eggs or chicken'],['9:30 PM','Dinner','Chicken/fish + 2 rotis + vegetables'],['12:30 AM','Night meal','2 rotis + lentils or curry'],['2:30 AM','Before sleep','1 glass milk + fruit']];
-  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(20),children:[
-    Text('Nutrition',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const Text('Affordable Pakistani foods • night-shift routine'),const SizedBox(height:16),
-    const Card(child:Padding(padding:EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('STARTING PROTEIN GUIDE',style:TextStyle(color:accent,fontWeight:FontWeight.bold,fontSize:11)),Text('90–110 g / day',style:TextStyle(fontSize:26,fontWeight:FontWeight.bold)),Text('Adjust portions gradually according to appetite and progress.')]))),
-    const SizedBox(height:12),const Heading('Daily meal plan'),
-    ...meals.map((m)=>Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.restaurant,color:accent)),title:Text(m[1]),subtitle:Text(m[2]),trailing:Text(m[0],style:const TextStyle(color:accent,fontWeight:FontWeight.bold))))),
-    const Card(child:ListTile(leading:Icon(Icons.info_outline,color:accent),title:Text('Food choices'),subtitle:Text('Eggs, milk, yogurt, chicken, fish, lentils, rice, roti, bananas, apples and vegetables. Supplements are not compulsory.'))),
-  ]);
+  @override State<Diet> createState()=>_DietState();
+}
+class _DietState extends State<Diet> {
+  final food=TextEditingController(), calories=TextEditingController(), protein=TextEditingController();
+  List<Map<String,dynamic>> entries=[];
+  @override void initState(){super.initState();load();}
+  @override void dispose(){food.dispose();calories.dispose();protein.dispose();super.dispose();}
+  Future<void> load() async {final p=await SharedPreferences.getInstance();final raw=p.getString('fitrise_food_log');if(raw!=null){try{entries=List<Map<String,dynamic>>.from((jsonDecode(raw) as List).map((x)=>Map<String,dynamic>.from(x)));}catch(_){}}if(mounted)setState((){});}
+  Future<void> save() async {final p=await SharedPreferences.getInstance();await p.setString('fitrise_food_log',jsonEncode(entries));}
+  bool today(Map<String,dynamic> e){final d=DateTime.tryParse(e['date']??'')??DateTime(2000);final n=DateTime.now();return d.year==n.year&&d.month==n.month&&d.day==n.day;}
+  void add(){final c=int.tryParse(calories.text),pr=int.tryParse(protein.text);if(food.text.trim().isEmpty||c==null||pr==null||c<0||pr<0)return;setState(()=>entries.add({'name':food.text.trim(),'calories':c,'protein':pr,'date':DateTime.now().toIso8601String()}));food.clear();calories.clear();protein.clear();save();}
+  @override Widget build(BuildContext context){
+    final todays=entries.where(today).toList();
+    final totalC=todays.fold<int>(0,(s,e)=>s+(e['calories'] as num).toInt());
+    final totalP=todays.fold<int>(0,(s,e)=>s+(e['protein'] as num).toInt());
+    const weightKg=56.5;
+    final calorieTarget=(weightKg*34).round(), proteinTarget=(weightKg*1.8).round();
+    return ListView(padding:const EdgeInsets.all(20),children:[
+      Text('Nutrition',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),
+      const Text('Affordable Pakistani foods • flexible night-shift meal timing'),const SizedBox(height:14),
+      Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const Text('TODAY’S INTAKE',style:TextStyle(color:accent,fontWeight:FontWeight.bold,fontSize:11)),
+        const SizedBox(height:8),Text('$totalC / $calorieTarget kcal'),LinearProgressIndicator(value:(totalC/calorieTarget).clamp(0.0,1.0),color:accent),
+        const SizedBox(height:12),Text('$totalP / $proteinTarget g protein'),LinearProgressIndicator(value:(totalP/proteinTarget).clamp(0.0,1.0),color:Colors.lightBlue),
+        const SizedBox(height:8),const Text('Starting estimate: 34 kcal/kg and 1.8 g protein/kg. Adjust gradually using your 2-week weight trend.',style:TextStyle(fontSize:11))
+      ]))),
+      const SizedBox(height:14),const Heading('Log food'),
+      TextField(controller:food,decoration:const InputDecoration(labelText:'Food / meal name',hintText:'2 eggs, chicken rice, milk')),
+      const SizedBox(height:8),Row(children:[Expanded(child:TextField(controller:calories,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Calories'))),const SizedBox(width:8),Expanded(child:TextField(controller:protein,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Protein (g)')))]),
+      const SizedBox(height:8),FilledButton.icon(onPressed:add,icon:const Icon(Icons.add),label:const Text('Add food')),
+      const SizedBox(height:16),const Heading('Today’s food log'),
+      if(todays.isEmpty) const Card(child:Padding(padding:EdgeInsets.all(16),child:Text('No food logged yet. Add your first meal above.'))),
+      ...todays.reversed.map((e){final original=entries.indexOf(e);return Card(child:ListTile(title:Text(e['name']),subtitle:Text(e['calories'].toString()+' kcal • '+e['protein'].toString()+' g protein'),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:(){setState(()=>entries.removeAt(original));save();})));}),
+      const SizedBox(height:12),const Heading('Affordable muscle-building foods'),
+      const Card(child:Column(children:[ListTile(leading:Icon(Icons.egg_alt,color:accent),title:Text('Eggs + milk'),subtitle:Text('Simple protein-rich options')),Divider(height:1),ListTile(leading:Icon(Icons.rice_bowl,color:accent),title:Text('Daal + rice / roti'),subtitle:Text('Budget-friendly energy and protein')),Divider(height:1),ListTile(leading:Icon(Icons.restaurant,color:accent),title:Text('Chicken + yogurt'),subtitle:Text('Useful additions to main meals'))])),
+      const Padding(padding:EdgeInsets.all(8),child:Text('Food calories and protein should be entered from the package or a reliable nutrition reference. The targets are estimates, not medical prescriptions.',style:TextStyle(fontSize:11)))
+    ]);
+  }
 }
 
-class Workout extends StatefulWidget {final VoidCallback onDone;const Workout({super.key,required this.onDone});@override State<Workout> createState()=>_WorkoutState();}
+class Workout extends StatefulWidget {
+  final VoidCallback onDone;
+  const Workout({super.key,required this.onDone});
+  @override State<Workout> createState()=>_WorkoutState();
+}
 class _WorkoutState extends State<Workout>{
-  int day=DateTime.now().weekday-1;final Set<String> checked={};
-  final plans=[
-    ['Monday • Chest + Triceps',['Push-ups — 3 × 6–10','Knee push-ups — 2 × 8–12','Wall push-ups — 2 × 12','Triceps extensions — 2 × 10']],
-    ['Tuesday • Legs + Calves',['Squats — 3 × 10','Reverse lunges — 2 × 8 each leg','Calf raises — 3 × 15','Glute bridges — 3 × 12']],
-    ['Wednesday • Recovery',['Gentle stretching — 10 min','Shoulder and hip mobility — 5 min','Easy walk — 10 min']],
-    ['Thursday • Back + Biceps',['Backpack rows — 3 × 10','Backpack biceps curls — 2 × 10','Hammer curls — 2 × 10']],
-    ['Friday • Shoulders + Arms',['Pike push-up progression — 2 × 6','Lateral raises with light bottles — 2 × 12','Close-grip wall push-ups — 2 × 10']],
-    ['Saturday • Active recovery',['Easy walk — 15–20 min','Gentle stretching — 5 min']],
-    ['Sunday • Full rest',['Rest, hydrate and recover']],
+  int selectedDay=DateTime.now().difference(DateTime(DateTime.now().year,1,1)).inDays%30+1;
+  final Set<String> checked={};
+  static const weekly=[
+    ['Chest + triceps',['Push-ups','Knee push-ups','Wall push-ups','Triceps extensions']],
+    ['Legs + calves',['Bodyweight squats','Reverse lunges','Calf raises','Glute bridges']],
+    ['Recovery',['Easy walk','Gentle stretching','Shoulder mobility']],
+    ['Back + biceps',['Backpack rows','Backpack curls','Reverse snow angels']],
+    ['Shoulders + core',['Pike push-up progression','Bottle lateral raises','Dead bug']],
+    ['Active recovery',['Easy walk','Hip mobility','Gentle stretching']],
+    ['Full rest',['Rest and recover','Hydrate','Sleep routine']],
   ];
-  @override Widget build(BuildContext context){final p=plans[day];final tasks=p[1] as List<String>;return ListView(padding:const EdgeInsets.all(20),children:[
-    Text('Workout mission',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),const Text('Beginner • Home-based • 30-day foundation'),const SizedBox(height:14),
-    SizedBox(height:44,child:ListView(scrollDirection:Axis.horizontal,children:List.generate(7,(i)=>Padding(padding:const EdgeInsets.only(right:7),child:ChoiceChip(label:Text(['MON','TUE','WED','THU','FRI','SAT','SUN'][i]),selected:day==i,onSelected:(_)=>setState(()=>day=i)))))),
-    Card(child:Padding(padding:const EdgeInsets.all(16),child:Text(p[0] as String,style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)))),
-    ...tasks.map((t)=>Card(child:CheckboxListTile(value:checked.contains(t),onChanged:(v)=>setState(()=>v==true?checked.add(t):checked.remove(t)),activeColor:accent,title:Text(t),subtitle:const Text('Controlled movement • breathe normally')))),
-    Text('${checked.length} / ${tasks.length} completed'),LinearProgressIndicator(value:checked.length/tasks.length,color:accent),
-    const SizedBox(height:14),FilledButton.icon(onPressed:checked.isEmpty?null:(){widget.onDone();ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Session saved on this device.')));},icon:const Icon(Icons.check),label:const Text('Save session')),
-    const SizedBox(height:10),const Text('Warm up for 5 minutes. Stop if you feel sharp pain. Exercise demonstration videos are not linked until verified working sources are available.',style:TextStyle(fontSize:12)),
-  ]);}
+  @override Widget build(BuildContext context){
+    final week=(selectedDay-1)~/7+1;
+    final plan=weekly[(selectedDay-1)%7];
+    final tasks=plan[1] as List<String>;
+    final reps=week==1?'2 sets • learn controlled form':week==2?'2–3 sets • add 1–2 reps if comfortable':week==3?'3 sets • only if recovery is good':'Maintain clean technique • avoid training to failure';
+    final done=tasks.where(checked.contains).length;
+    return ListView(padding:const EdgeInsets.all(20),children:[
+      Text('30-day workout missions',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.bold)),
+      Text('Day '+selectedDay.toString()+' of 30 • Week '+week.toString()+' • Beginner home plan'),const SizedBox(height:12),
+      SizedBox(height:48,child:ListView(scrollDirection:Axis.horizontal,children:List.generate(30,(i)=>Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(label:Text((i+1).toString()),selected:selectedDay==i+1,onSelected:(_)=>setState(()=>selectedDay=i+1)))))),
+      Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(plan[0] as String,style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(reps),const SizedBox(height:6),const Text('Warm up for 5 minutes. Move slowly, breathe normally, and stop if you feel sharp pain.',style:TextStyle(fontSize:12))]))),
+      ...List.generate(tasks.length,(i)=>Card(child:CheckboxListTile(value:checked.contains(tasks[i]),onChanged:(v)=>setState(()=>v==true?checked.add(tasks[i]):checked.remove(tasks[i])),activeColor:accent,title:Text(tasks[i]),subtitle:Text((selectedDay-1)%7==6?'Recovery task':reps),secondary:CircleAvatar(backgroundColor:accent.withValues(alpha:.14),child:Icon(Icons.fitness_center,color:accent))))),
+      Text(done.toString()+' / '+tasks.length.toString()+' tasks completed'),LinearProgressIndicator(value:done/tasks.length,color:accent),
+      const SizedBox(height:12),FilledButton.icon(onPressed:done==tasks.length?(){widget.onDone();ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Workout mission completed.')));}:null,icon:const Icon(Icons.check_circle),label:const Text('Complete mission')),
+      const SizedBox(height:10),const Card(child:ListTile(leading:Icon(Icons.health_and_safety,color:accent),title:Text('Recovery matters'),subtitle:Text('Take rest days. Do not increase reps if form breaks down. Sharp pain, dizziness or unusual breathlessness means stop.'))),
+      const Card(child:ListTile(leading:Icon(Icons.ondemand_video,color:accent),title:Text('Exercise video demonstrations'),subtitle:Text('Verified demonstration links will be added after checking that each video matches the exercise.'))),
+    ]);
+  }
 }
 
 class Progress extends StatefulWidget {
